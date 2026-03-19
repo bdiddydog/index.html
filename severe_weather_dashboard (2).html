@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Severe Weather Dashboard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: #f7f7f5;
+    color: #1a1a18;
+    font-size: 14px;
+    padding: 16px;
+    min-height: 100vh;
+  }
+
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 2px; }
+  .subtitle { font-size: 12px; color: #888; margin-bottom: 14px; }
+
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: #888;
+    margin-bottom: 14px;
+  }
+  .dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: #aaa;
+    flex-shrink: 0;
+  }
+  .dot.live { background: #3a9e3a; }
+  .dot.loading { background: #e09000; animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  .tabs {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+    border-bottom: 0.5px solid #ddd;
+    padding-bottom: 10px;
+  }
+  .tab {
+    padding: 4px 12px;
+    font-size: 12px;
+    border: 0.5px solid #ddd;
+    border-radius: 6px;
+    background: transparent;
+    color: #888;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .tab.active {
+    background: #efefed;
+    color: #1a1a18;
+    border-color: #aaa;
+    font-weight: 500;
+  }
+
+  .card {
+    background: #fff;
+    border: 0.5px solid #ddd;
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+  }
+  .card.accent-red  { border-left: 3px solid #c00; }
+  .card.accent-orange { border-left: 3px solid #e07020; }
+  .card.accent-green { border-left: 3px solid #3a9e3a; }
+
+  .label {
+    font-size: 10px;
+    font-family: monospace;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #888;
+    margin-bottom: 6px;
+  }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+
+  .metric-card {
+    background: #f3f3f0;
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .metric-label { font-size: 11px; color: #888; margin-bottom: 3px; }
+  .metric-value { font-size: 22px; font-weight: 600; color: #1a1a18; }
+
+  .pill {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 4px;
+    white-space: nowrap;
+    font-family: monospace;
+  }
+  .sev-Extreme  { background: #c00;    color: #fff; }
+  .sev-Severe   { background: #e04020; color: #fff; }
+  .sev-Moderate { background: #e09000; color: #fff; }
+  .sev-Minor    { background: #888;    color: #fff; }
+  .sev-Unknown  { background: #bbb;    color: #333; }
+  .pill-cat { background: #eee; color: #555; }
+
+  .alert-row {
+    padding: 10px 0;
+    border-bottom: 0.5px solid #eee;
+    cursor: pointer;
+  }
+  .alert-row:last-child { border-bottom: none; }
+  .alert-header { display: flex; align-items: flex-start; gap: 10px; }
+  .alert-name { font-size: 13px; font-weight: 500; margin-bottom: 2px; }
+  .alert-area { font-size: 11px; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+  .alert-meta { margin-left: auto; text-align: right; flex-shrink: 0; }
+  .alert-exp  { font-size: 10px; font-family: monospace; color: #999; margin-top: 3px; }
+
+  .alert-detail {
+    margin-top: 8px;
+    padding: 10px 12px;
+    background: #f5f5f3;
+    border-radius: 8px;
+    display: none;
+  }
+  .alert-detail.open { display: block; }
+  .alert-headline { font-size: 12px; font-weight: 500; margin-bottom: 5px; }
+  .alert-desc {
+    font-size: 11px;
+    color: #666;
+    line-height: 1.6;
+    max-height: 120px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+  }
+  .alert-issued { font-size: 10px; color: #999; margin-bottom: 5px; }
+
+  .filter-bar { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 12px; }
+  .filter-btn {
+    padding: 3px 10px; font-size: 11px;
+    border: 0.5px solid #ddd; border-radius: 6px;
+    background: transparent; color: #888;
+    cursor: pointer; font-family: inherit;
+  }
+  .filter-btn.active { background: #efefed; color: #1a1a18; border-color: #aaa; }
+
+  .divider { border: none; border-top: 0.5px solid #eee; margin: 8px 0; }
+
+  .row-table { display: flex; flex-direction: column; gap: 0; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 0.5px solid #eee; gap: 10px; }
+  .row:last-child { border-bottom: none; }
+  .row-label { font-size: 12px; color: #888; flex-shrink: 0; }
+  .row-value { font-size: 12px; color: #1a1a18; text-align: right; }
+
+  .link-list { display: flex; flex-direction: column; gap: 0; }
+  .link-item { padding: 8px 0; border-bottom: 0.5px solid #eee; }
+  .link-item:last-child { border-bottom: none; }
+  .link-item a { font-size: 13px; color: #1a6fc4; text-decoration: none; display: block; margin-bottom: 2px; }
+  .link-item a:hover { text-decoration: underline; }
+  .link-note { font-size: 11px; color: #888; }
+  .link-freq { font-size: 10px; font-family: monospace; color: #aaa; float: right; }
+
+  .badge { display: inline-block; font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 4px; }
+  .badge-auto { background: #e6f4e6; color: #2a6e2a; }
+  .badge-manual { background: #fef3e2; color: #7a4a00; }
+  .badge-live { background: #e6f4e6; color: #2a6e2a; }
+
+  .empty { font-size: 13px; color: #888; padding: 16px 0; }
+
+  .refresh-btn {
+    padding: 6px 16px; font-size: 12px;
+    border: 0.5px solid #bbb; border-radius: 6px;
+    background: transparent; color: #1a1a18;
+    cursor: pointer; font-family: inherit;
+    margin-top: 10px;
+  }
+  .refresh-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  .source-row {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr 70px 70px;
+    gap: 8px;
+    padding: 7px 0;
+    border-bottom: 0.5px solid #eee;
+    align-items: center;
+  }
+  .source-row:last-child { border-bottom: none; }
+  .source-name { font-size: 12px; font-weight: 500; }
+  .source-ep   { font-size: 10px; font-family: monospace; color: #888; }
+
+  .cat-summary { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 0.5px solid #eee; }
+  .cat-summary:last-child { border-bottom: none; }
+
+  @media (max-width: 500px) {
+    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    .source-row { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<h1>US Severe Weather Dashboard</h1>
+<div class="status-bar">
+  <span class="dot" id="status-dot"></span>
+  <span id="status-text">Connecting…</span>
+</div>
+
+<div class="tabs" id="tabs">
+  <button class="tab active" data-tab="overview">Overview</button>
+  <button class="tab" data-tab="alerts">Alerts</button>
+  <button class="tab" data-tab="convective">Convective</button>
+  <button class="tab" data-tab="fire">Fire / Heat</button>
+  <button class="tab" data-tab="tropical">Tropical</button>
+  <button class="tab" data-tab="about">About</button>
+</div>
+
+<!-- OVERVIEW TAB -->
+<div class="tab-pane active" id="tab-overview">
+  <div class="card" id="overview-card">
+    <div class="label">Live Status — api.weather.gov</div>
+    <p id="overview-summary" style="font-size:13px;color:#888;line-height:1.6;">Loading active alerts…</p>
+    <p id="overview-update" style="font-size:11px;color:#aaa;margin-top:4px;"></p>
+  </div>
+
+  <div class="grid-2">
+    <div class="metric-card"><div class="metric-label">Extreme alerts</div><div class="metric-value" id="count-extreme">—</div></div>
+    <div class="metric-card"><div class="metric-label">Severe alerts</div><div class="metric-value" id="count-severe">—</div></div>
+    <div class="metric-card"><div class="metric-label">Total active alerts</div><div class="metric-value" id="count-total">—</div></div>
+    <div class="metric-card"><div class="metric-label">Alert categories</div><div class="metric-value" id="count-cats">—</div></div>
+  </div>
+
+  <div class="card" id="cat-breakdown" style="display:none;">
+    <div class="label">Alerts by Category</div>
+    <div id="cat-list"></div>
+  </div>
+</div>
+
+<!-- ALERTS TAB -->
+<div class="tab-pane" id="tab-alerts">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <div class="label">Active Watches, Warnings &amp; Advisories</div>
+      <span id="alert-count-label" style="font-size:11px;font-family:monospace;color:#888;"></span>
+    </div>
+    <div class="filter-bar" id="filter-bar"></div>
+    <div id="alert-list"><p class="empty">Loading…</p></div>
+  </div>
+</div>
+
+<!-- CONVECTIVE TAB -->
+<div class="tab-pane" id="tab-convective">
+  <div class="card">
+    <div class="label">SPC Products — Daily Check Links</div>
+    <p style="font-size:13px;color:#888;line-height:1.6;margin-bottom:12px;">SPC outlook polygons block direct browser fetches. Open these links daily for the current categorical and Conditional Intensity outlook.</p>
+    <div class="link-list">
+      <div class="link-item"><span class="link-freq">4× daily</span><a href="https://www.spc.noaa.gov/products/outlook/day1otlk.html" target="_blank">Day 1 Convective Outlook</a><div class="link-note">01Z, 06Z, 13Z, 20Z — categorical + new CIG intensity levels</div></div>
+      <div class="link-item"><span class="link-freq">2× daily</span><a href="https://www.spc.noaa.gov/products/outlook/day2otlk.html" target="_blank">Day 2 Convective Outlook</a><div class="link-note">06Z, 17Z</div></div>
+      <div class="link-item"><span class="link-freq">1× daily</span><a href="https://www.spc.noaa.gov/products/outlook/day3otlk.html" target="_blank">Day 3 Convective Outlook</a><div class="link-note">09Z</div></div>
+      <div class="link-item"><span class="link-freq">As issued</span><a href="https://www.spc.noaa.gov/products/watch/" target="_blank">Active Tornado / SVR Watches</a><div class="link-note">Current watch boxes with expiration</div></div>
+      <div class="link-item"><span class="link-freq">As issued</span><a href="https://www.spc.noaa.gov/products/md/" target="_blank">Mesoscale Discussions</a><div class="link-note">Short-fuse situational awareness</div></div>
+      <div class="link-item"><span class="link-freq">2× daily</span><a href="https://www.spc.noaa.gov/products/fire_wx/" target="_blank">Fire Weather Outlook</a><div class="link-note">Critical / Extreme Critical risk polygons</div></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="label">Note — New CIG Intensity Levels (Since Mar 3, 2026)</div>
+    <p style="font-size:13px;color:#888;line-height:1.6;margin-bottom:10px;">SPC now publishes Conditional Intensity Groups alongside the standard categorical risk, distinguishing e.g. EF-2 risk from EF-4+ outbreak risk within the same categorical area.</p>
+    <div class="row-table">
+      <div class="row"><span class="row-label">Tornadoes</span><span class="row-value">EF1 / EF2–EF3 / EF4+</span></div>
+      <div class="row"><span class="row-label">Winds</span><span class="row-value">L1 &gt;75 mph / L2 bow echo / L3 derecho</span></div>
+      <div class="row"><span class="row-label">Hail</span><span class="row-value">Level 1 / Level 2 (2″+)</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- FIRE / HEAT TAB -->
+<div class="tab-pane" id="tab-fire">
+  <div class="card">
+    <div class="label">Fire Weather — Reference Links</div>
+    <div class="link-list">
+      <div class="link-item"><a href="https://www.spc.noaa.gov/products/fire_wx/" target="_blank">SPC Fire Weather Outlook</a><div class="link-note">Critical / Extreme Critical / PDS polygons — 2× daily</div></div>
+      <div class="link-item"><a href="https://www.nifc.gov/fire-information/nfn" target="_blank">NIFC Current Wildfire Situation</a><div class="link-note">Active large fires, acreage, containment</div></div>
+      <div class="link-item"><a href="https://fire.airnow.gov/" target="_blank">AirNow Fire &amp; Smoke Map</a><div class="link-note">Smoke plumes, air quality index by location</div></div>
+      <div class="link-item"><a href="https://www.wpc.ncep.noaa.gov/" target="_blank">WPC Extended Forecast Discussion</a><div class="link-note">Days 3–7 pattern overview — twice daily</div></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="label">Current Heat / Fire Context (Spring 2026)</div>
+    <div class="row-table">
+      <div class="row"><span class="row-label">SW Heat Wave</span><span class="row-value">Unprecedented — peaks Fri–Sat, ~800 records</span></div>
+      <div class="row"><span class="row-label">Phoenix, AZ</span><span class="row-value">100°F+ threat — earliest on record by 10+ days</span></div>
+      <div class="row"><span class="row-label">Nebraska fires</span><span class="row-value">1,140+ sq mi — largest in state history</span></div>
+      <div class="row"><span class="row-label">Western snowpack</span><span class="row-value">CO &amp; UT on track for lowest on record</span></div>
+    </div>
+    <p style="font-size:11px;color:#aaa;margin-top:8px;font-style:italic;">Context as of March 19, 2026 — check SPC / NIFC links above for current status</p>
+  </div>
+</div>
+
+<!-- TROPICAL TAB -->
+<div class="tab-pane" id="tab-tropical">
+  <div class="card">
+    <div class="label">Atlantic Basin — Reference Links</div>
+    <div class="link-list">
+      <div class="link-item"><a href="https://www.nhc.noaa.gov/gtwo.php" target="_blank">NHC Atlantic Tropical Weather Outlook</a><div class="link-note">7-day development probability — regular from May 15, 2026</div></div>
+      <div class="link-item"><a href="https://www.nhc.noaa.gov/" target="_blank">NHC Active Storm Advisories</a><div class="link-note">Track, intensity, wind radii, storm surge</div></div>
+      <div class="link-item"><a href="https://www.nhc.noaa.gov/text/MIATWDAT.shtml" target="_blank">NHC Tropical Weather Discussion</a><div class="link-note">Issued year-round every 6 hrs — best for off-season marine context</div></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="label">2026 Season Preview (TSR — Dec 2025)</div>
+    <div class="grid-3" style="margin-bottom:10px;">
+      <div class="metric-card"><div class="metric-label">Named storms</div><div class="metric-value">14</div></div>
+      <div class="metric-card"><div class="metric-label">Hurricanes</div><div class="metric-value">7</div></div>
+      <div class="metric-card"><div class="metric-label">Major hurricanes</div><div class="metric-value">3</div></div>
+    </div>
+    <p style="font-size:12px;color:#888;line-height:1.6;">Near-normal season projected. Key uncertainty: potential El Niño mid-to-late summer (suppressive) vs. warm Atlantic SSTs (enhancing). NOAA official forecast pending. Season opens June 1, 2026.</p>
+  </div>
+</div>
+
+<!-- ABOUT TAB -->
+<div class="tab-pane" id="tab-about">
+  <div class="card">
+    <div class="label">Data Sources</div>
+    <div id="source-list">
+      <div class="source-row">
+        <span class="source-name">NWS Active Alerts</span>
+        <span class="source-ep">api.weather.gov/alerts/active</span>
+        <span class="badge badge-auto">Auto</span>
+        <span style="font-size:11px;color:#888;">Every 5 min</span>
+      </div>
+      <div class="source-row">
+        <span class="source-name">SPC Convective Outlook</span>
+        <span class="source-ep">spc.noaa.gov</span>
+        <span class="badge badge-manual">Manual</span>
+        <span style="font-size:11px;color:#888;">Daily check</span>
+      </div>
+      <div class="source-row">
+        <span class="source-name">SPC Fire Weather</span>
+        <span class="source-ep">spc.noaa.gov/products/fire_wx</span>
+        <span class="badge badge-manual">Manual</span>
+        <span style="font-size:11px;color:#888;">Daily check</span>
+      </div>
+      <div class="source-row">
+        <span class="source-name">NHC Tropical Outlook</span>
+        <span class="source-ep">nhc.noaa.gov/gtwo.php</span>
+        <span class="badge badge-manual">Manual</span>
+        <span style="font-size:11px;color:#888;">May 15 – Nov 30</span>
+      </div>
+      <div class="source-row">
+        <span class="source-name">WPC Extended Forecast</span>
+        <span class="source-ep">wpc.ncep.noaa.gov</span>
+        <span class="badge badge-manual">Manual</span>
+        <span style="font-size:11px;color:#888;">Daily check</span>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="label">Manual Refresh</div>
+    <p style="font-size:13px;color:#888;">Alerts auto-refresh every 5 minutes while this page is open. You can also force a refresh.</p>
+    <p id="last-fetch-text" style="font-size:11px;color:#aaa;margin-top:4px;"></p>
+    <button class="refresh-btn" id="refresh-btn" onclick="fetchAlerts()">Refresh now</button>
+  </div>
+  <div class="card">
+    <div class="label">To update in Google Sites</div>
+    <p style="font-size:13px;color:#888;line-height:1.6;">This page is embedded via iframe URL. The NWS alerts update automatically every 5 minutes. The only maintenance needed: if you update the HTML file on GitHub, push the change — Google Sites will reflect it on the next page load.</p>
+  </div>
+</div>
+
+<script>
+const SEVERITY_ORDER = { Extreme: 0, Severe: 1, Moderate: 2, Minor: 3, Unknown: 4 };
+
+const EVENT_KEYWORDS = {
+  tornado: "Tornado",
+  "severe thunderstorm": "Thunderstorm",
+  "flash flood": "Flash Flood",
+  flood: "Flood",
+  "winter storm": "Winter Storm",
+  blizzard: "Blizzard",
+  "ice storm": "Ice Storm",
+  "wind chill": "Wind Chill",
+  "red flag": "Fire Weather",
+  "fire weather": "Fire Weather",
+  "dust storm": "Dust Storm",
+  "heat advisory": "Heat",
+  "excessive heat": "Heat",
+  hurricane: "Hurricane",
+  "tropical storm": "Tropical Storm",
+};
+
+function categorize(event) {
+  const l = (event || "").toLowerCase();
+  for (const [k, v] of Object.entries(EVENT_KEYWORDS)) {
+    if (l.includes(k)) return v;
+  }
+  return "Other";
+}
+
+function formatExpires(iso) {
+  if (!iso) return "—";
+  try {
+    return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+  } catch { return iso; }
+}
+
+function timeAgo(iso) {
+  if (!iso) return "";
+  try {
+    const d = (Date.now() - new Date(iso)) / 1000;
+    if (d < 60) return "just now";
+    if (d < 3600) return Math.floor(d/60) + "m ago";
+    if (d < 86400) return Math.floor(d/3600) + "h ago";
+    return Math.floor(d/86400) + "d ago";
+  } catch { return ""; }
+}
+
+let allAlerts = [];
+let lastFetch = null;
+let expandedId = null;
+let activeFilter = "All";
+let refreshTimer = null;
+
+function setStatus(state, text) {
+  const dot = document.getElementById("status-dot");
+  const txt = document.getElementById("status-text");
+  dot.className = "dot " + state;
+  txt.textContent = text;
+}
+
+async function fetchAlerts() {
+  setStatus("loading", "Fetching…");
+  const btn = document.getElementById("refresh-btn");
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(
+      "https://api.weather.gov/alerts/active?status=actual&message_type=alert,update&urgency=Immediate,Expected,Future&severity=Extreme,Severe,Moderate,Minor",
+      { headers: { "User-Agent": "SevereWeatherDashboard/1.0" } }
+    );
+    if (!res.ok) throw new Error("NWS API returned " + res.status);
+    const data = await res.json();
+    allAlerts = (data.features || []).sort((a, b) => {
+      const sa = SEVERITY_ORDER[a.properties?.severity] ?? 4;
+      const sb = SEVERITY_ORDER[b.properties?.severity] ?? 4;
+      return sa - sb;
+    });
+    lastFetch = new Date().toISOString();
+    setStatus("live", "Live — updated " + timeAgo(lastFetch));
+    renderAll();
+  } catch (e) {
+    setStatus("", "Error: " + e.message + " — retrying in 5 min");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function renderAll() {
+  renderOverview();
+  renderAlerts();
+  updateLastFetch();
+}
+
+function renderOverview() {
+  const extreme = allAlerts.filter(a => a.properties?.severity === "Extreme").length;
+  const severe  = allAlerts.filter(a => a.properties?.severity === "Severe").length;
+  const total   = allAlerts.length;
+  const cats    = new Set(allAlerts.map(a => categorize(a.properties?.event))).size;
+
+  document.getElementById("count-extreme").textContent = extreme;
+  document.getElementById("count-severe").textContent  = severe;
+  document.getElementById("count-total").textContent   = total;
+  document.getElementById("count-cats").textContent    = cats;
+
+  const card = document.getElementById("overview-card");
+  card.className = "card " + (extreme > 0 ? "accent-red" : severe > 0 ? "accent-orange" : "accent-green");
+
+  const summary = document.getElementById("overview-summary");
+  if (total === 0) {
+    summary.textContent = "No active NWS alerts across the contiguous US at this time.";
+  } else {
+    summary.textContent = total + " active NWS alert" + (total !== 1 ? "s" : "") + " across the US." +
+      (extreme > 0 ? " " + extreme + " Extreme severity." : "") +
+      (severe  > 0 ? " " + severe  + " Severe." : "");
+  }
+  document.getElementById("overview-update").textContent = lastFetch ? "Last updated " + timeAgo(lastFetch) + " · Auto-refreshes every 5 min" : "";
+
+  const catCounts = {};
+  allAlerts.forEach(a => {
+    const c = categorize(a.properties?.event);
+    catCounts[c] = (catCounts[c] || 0) + 1;
+  });
+  const catEl = document.getElementById("cat-breakdown");
+  const catList = document.getElementById("cat-list");
+  if (Object.keys(catCounts).length > 0) {
+    catEl.style.display = "block";
+    catList.innerHTML = Object.entries(catCounts)
+      .sort((a,b) => b[1]-a[1])
+      .map(([cat,n]) => `<div class="cat-summary"><span style="font-size:13px;">${cat}</span><span style="font-size:13px;font-family:monospace;color:#888;">${n}</span></div>`)
+      .join("");
+  } else {
+    catEl.style.display = "none";
+  }
+}
+
+function buildFilterBar() {
+  const cats = ["All", ...Array.from(new Set(allAlerts.map(a => categorize(a.properties?.event)))).sort()];
+  const bar = document.getElementById("filter-bar");
+  bar.innerHTML = cats.map(c =>
+    `<button class="filter-btn ${c === activeFilter ? 'active' : ''}" onclick="setFilter('${c}')">${c}</button>`
+  ).join("");
+}
+
+function setFilter(f) {
+  activeFilter = f;
+  renderAlerts();
+}
+
+function renderAlerts() {
+  buildFilterBar();
+  const filtered = allAlerts.filter(a => activeFilter === "All" || categorize(a.properties?.event) === activeFilter);
+  const list = document.getElementById("alert-list");
+  document.getElementById("alert-count-label").textContent = filtered.length + " of " + allAlerts.length + (lastFetch ? " · " + timeAgo(lastFetch) : "");
+
+  if (filtered.length === 0) {
+    list.innerHTML = '<p class="empty">No active alerts in this category.</p>';
+    return;
+  }
+
+  list.innerHTML = filtered.map(a => {
+    const p = a.properties || {};
+    const sev = p.severity || "Unknown";
+    const cat = categorize(p.event);
+    const isOpen = expandedId === a.id;
+    return `<div class="alert-row" onclick="toggleExpand('${a.id}')">
+      <div class="alert-header">
+        <span class="pill sev-${sev}">${sev}</span>
+        <div style="flex:1;min-width:0;">
+          <div class="alert-name">${p.event || "Unknown Event"}</div>
+          <div class="alert-area">${p.areaDesc || "—"}</div>
+        </div>
+        <div class="alert-meta">
+          <span class="pill pill-cat">${cat}</span>
+          <div class="alert-exp">Exp ${formatExpires(p.expires)}</div>
+        </div>
+      </div>
+      <div class="alert-detail ${isOpen ? 'open' : ''}">
+        <div class="alert-issued">Issued by ${p.senderName || "NWS"} · ${timeAgo(p.sent)}</div>
+        ${p.headline ? `<div class="alert-headline">${p.headline}</div>` : ""}
+        ${p.description ? `<div class="alert-desc">${p.description.slice(0, 600)}${p.description.length > 600 ? "…" : ""}</div>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function toggleExpand(id) {
+  expandedId = expandedId === id ? null : id;
+  renderAlerts();
+}
+
+function updateLastFetch() {
+  const el = document.getElementById("last-fetch-text");
+  if (el && lastFetch) el.textContent = "Last fetched: " + new Date(lastFetch).toLocaleString();
+}
+
+// Tab switching
+document.getElementById("tabs").addEventListener("click", e => {
+  if (!e.target.classList.contains("tab")) return;
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+  e.target.classList.add("active");
+  document.getElementById("tab-" + e.target.dataset.tab).classList.add("active");
+});
+
+// Init
+fetchAlerts();
+refreshTimer = setInterval(fetchAlerts, 5 * 60 * 1000);
+setInterval(() => {
+  if (lastFetch) setStatus("live", "Live — updated " + timeAgo(lastFetch));
+}, 30000);
+</script>
+</body>
+</html>
